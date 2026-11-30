@@ -10,6 +10,7 @@ import Search from './pages/Search'
 import IssueDetail from './pages/IssueDetail'
 import Saved from './pages/Saved'
 import Teams from './pages/Teams'
+import Programs from './pages/Programs'
 import Team from './pages/Team'
 import Account from './pages/Account'
 import Privacy from './pages/Privacy'
@@ -30,6 +31,7 @@ function Footer() {
               <Link to="/search">Search</Link>
               <Link to="/saved">Saved</Link>
               <Link to="/teams">Teams</Link>
+              <Link to="/programs">Programs</Link>
               <Link to="/account">Account settings</Link>
             </>
           )}
@@ -59,6 +61,7 @@ function Shell() {
             <NavLink to="/search">Search</NavLink>
             <NavLink to="/saved">Saved</NavLink>
             <NavLink to="/teams">Teams</NavLink>
+            <NavLink to="/programs">Programs</NavLink>
           </nav>
           <div className="nav-user">
             <Link to="/account" className="who">@{user.github_username}</Link>
@@ -110,6 +113,7 @@ createRoot(document.getElementById('root')).render(
             <Route path="saved" element={<Saved />} />
             <Route path="teams" element={<Teams />} />
             <Route path="teams/:teamId" element={<Team />} />
+            <Route path="programs" element={<Programs />} />
             <Route path="account" element={<Account />} />
           </Route>
           <Route path="/privacy" element={<OpenPage><Privacy /></OpenPage>} />
