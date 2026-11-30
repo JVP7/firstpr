@@ -16,7 +16,7 @@ import Privacy from './pages/Privacy'
 import Terms from './pages/Terms'
 import './styles.css'
 
-const REPO = 'https://github.com/JVP7/firstpr'
+const REPO = 'https://github.com/JVP7/starpull'
 
 function Footer() {
   const { user } = useAuth()

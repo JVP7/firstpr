@@ -85,7 +85,7 @@ export default function Privacy() {
         <h2>Age and contact</h2>
         <p>
           Starpull is for people 13 and older, the same minimum as GitHub. Questions about your data:{' '}
-          <a href="https://github.com/JVP7/firstpr/issues/new" target="_blank" rel="noreferrer">open an issue on GitHub</a>.
+          <a href="https://github.com/JVP7/starpull/issues/new" target="_blank" rel="noreferrer">open an issue on GitHub</a>.
           See also the <Link to="/terms">Terms of service</Link>.
         </p>
       </section>
