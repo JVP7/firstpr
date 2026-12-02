@@ -77,6 +77,7 @@ ORDER BY i.created_at DESC LIMIT 1 \gset
 \ir basic/team_insert.sql
 SELECT team_id FROM teams WHERE name = 'Starpull demo team' \gset
 \set role '\'owner\''
+\set accepted true
 \ir basic/team_member_add.sql
 \if :{?pause} \prompt 'Enter for UPDATE > ' _ \endif
 
