@@ -1,28 +1,64 @@
 import { useState } from 'react'
 import { Link, useNavigate, useParams } from 'react-router-dom'
-import { ArrowLeftIcon } from '@primer/octicons-react'
+import { ArrowLeftIcon, CheckIcon } from '@primer/octicons-react'
 import { api } from '../api'
 import { useAuth } from '../auth'
 import { useLoad } from '../useLoad'
 import { ErrorState, Labels, Skeletons } from '../components'
 import { STATUSES } from './Saved'
 
+function Step({ n, done, title, id, children }) {
+  return (
+    <section className="section" aria-labelledby={id}>
+      <h2 id={id} className="step-title">
+        <span className={done ? 'step done' : 'step'} aria-hidden="true">{done ? <CheckIcon size={12} /> : n}</span>
+        {title}
+      </h2>
+      {children}
+    </section>
+  )
+}
+
+// Asks before an action that throws away the current split.
+function Confirm({ message, action, busy, onConfirm, onCancel }) {
+  return (
+    <div className="confirm" role="alert">
+      <p>{message}</p>
+      <div className="actions">
+        <button className="btn destructive" onClick={onConfirm} disabled={busy}>{action}</button>
+        <button className="btn quiet" onClick={onCancel}>Cancel</button>
+      </div>
+    </div>
+  )
+}
+
 function Members({ team, me, isOwner, onChanged, onLeft }) {
-  const [error, setError] = useState(null)
+  const [query, setQuery] = useState('')
+  const [options, setOptions] = useState([])
+  const [state, setState] = useState({ error: null, note: null })
   const act = async (fn) => {
-    setError(null)
+    setState({ error: null, note: null })
     try {
       await fn()
     } catch (err) {
-      setError(err.message)
+      setState({ error: err.message, note: null })
     }
   }
-  const add = (e) => {
+  const onChange = async (e) => {
+    const q = e.target.value
+    setQuery(q)
+    if (q.trim().length >= 2) {
+      setOptions(await api(`/teams/${team.team_id}/invite-suggestions?q=${encodeURIComponent(q.trim())}`).catch(() => []))
+    }
+  }
+  const invite = (e) => {
     e.preventDefault()
-    const form = e.currentTarget
+    const name = query.trim().replace(/^@/, '')
     act(async () => {
-      await api(`/teams/${team.team_id}/members`, { method: 'POST', body: { github_username: new FormData(form).get('github_username').trim() } })
-      form.reset()
+      await api(`/teams/${team.team_id}/members`, { method: 'POST', body: { github_username: name } })
+      setQuery('')
+      setOptions([])
+      setState({ error: null, note: `Invited @${name}. They join once they accept from their Teams page.` })
       onChanged()
     })
   }
@@ -30,41 +66,217 @@ function Members({ team, me, isOwner, onChanged, onLeft }) {
     await api(`/teams/${team.team_id}/members/${m.user_id}`, { method: 'DELETE' })
     m.user_id === me ? onLeft() : onChanged()
   })
+  const joined = team.members.filter((m) => m.accepted).length
 
   return (
-    <section className="section" aria-labelledby="members-h">
-      <h2 id="members-h">Members</h2>
+    <Step n={1} done={joined > 1} title="Add teammates" id="members-h">
       <ul className="members">
         {team.members.map((m) => (
           <li key={m.user_id}>
             <strong>@{m.github_username}</strong>
             {m.role === 'owner' && <span className="role">Owner</span>}
+            {!m.accepted && <span className="role pending">Invited</span>}
             {/* Owners delete the team instead of leaving, so a team is never left without an owner. */}
             {(m.user_id === me ? m.role !== 'owner' : isOwner) && (
               <button className="btn quiet small" onClick={() => remove(m)}>
-                {m.user_id === me ? 'Leave team' : 'Remove'}
+                {m.user_id === me ? 'Leave team' : m.accepted ? 'Remove' : 'Cancel invite'}
               </button>
             )}
           </li>
         ))}
       </ul>
       {isOwner && (
-        <form className="inline-form" onSubmit={add}>
-          <label className="sr-only" htmlFor="member">GitHub username</label>
-          <input className="input" id="member" name="github_username" required maxLength={39} placeholder="GitHub username"
-            autoComplete="off" autoCapitalize="none" spellCheck={false} />
-          <button className="btn secondary" type="submit">Add</button>
+        <form className="inline-form" onSubmit={invite}>
+          <label className="sr-only" htmlFor="member">Teammate's GitHub username</label>
+          <input className="input" id="member" list="member-options" required maxLength={40} value={query} onChange={onChange}
+            placeholder="Start typing a GitHub username" autoComplete="off" autoCapitalize="none" spellCheck={false} />
+          <datalist id="member-options">{options.map((o) => <option key={o.github_username} value={o.github_username} />)}</datalist>
+          <button className="btn secondary" type="submit">Invite</button>
         </form>
       )}
-      {error && <p className="error-text" role="alert">{error}</p>}
-    </section>
+      {isOwner && joined === 1 && !state.note && (
+        <p className="hint">Teammates need a Starpull account. Invite them by their GitHub username.</p>
+      )}
+      {state.note && <p className="hint" role="status">{state.note}</p>}
+      {state.error && <p className="error-text" role="alert">{state.error}</p>}
+    </Step>
   )
 }
 
-function Progress({ teamId }) {
-  const saved = useLoad(() => api(`/teams/${teamId}/saved`), [teamId])
+function Target({ team, isOwner, assigned, onChanged }) {
+  const suggestions = useLoad(() => (isOwner ? api(`/teams/${team.team_id}/suggested-repos`) : Promise.resolve([])),
+    [team.team_id, team.members.filter((m) => m.accepted).length, isOwner])
+  const [query, setQuery] = useState('')
+  const [options, setOptions] = useState([])
+  const [pending, setPending] = useState(null)
+  const [state, setState] = useState({ busy: false, error: null })
+
+  const save = async (fullName) => {
+    setState({ busy: true, error: null })
+    try {
+      await api(`/teams/${team.team_id}/target`, { method: 'PUT', body: { full_name: fullName } })
+      setState({ busy: false, error: null })
+      setPending(null)
+      setQuery('')
+      onChanged()
+    } catch (err) {
+      setState({ busy: false, error: err.message })
+    }
+  }
+  // Switching projects clears the current split, so ask first when there is one.
+  const pick = (fullName) => {
+    if (fullName.toLowerCase() === team.target_repo?.toLowerCase()) return
+    assigned > 0 ? setPending(fullName) : save(fullName)
+  }
+  const onSearch = async (e) => {
+    const q = e.target.value
+    setQuery(q)
+    if (q.trim().length >= 2) setOptions(await api(`/repos?q=${encodeURIComponent(q.trim())}`).catch(() => []))
+  }
+
+  return (
+    <Step n={2} done={!!team.target_repo} title="Pick a project" id="target-h">
+      <p>
+        {team.target_repo
+          ? <>The team is contributing to <Link to={`/search?q=${encodeURIComponent(team.target_repo)}`}><strong>{team.target_repo}</strong></Link>.</>
+          : isOwner ? 'Choose the project whose open issues the team will split.' : 'The team owner hasn\'t picked a project yet.'}
+      </p>
+      {isOwner && (
+        <>
+          {suggestions.loading ? <Skeletons count={1} /> : suggestions.error ? (
+            <ErrorState error={suggestions.error} onRetry={suggestions.reload} />
+          ) : suggestions.data.length > 0 && (
+            <div>
+              <h3 className="sub-h">Suggested for your team</h3>
+              <ul className="picks">
+                {suggestions.data.map((r) => {
+                  const current = r.full_name.toLowerCase() === team.target_repo?.toLowerCase()
+                  return (
+                    <li key={r.full_name}>
+                      <div>
+                        <strong>{r.full_name}</strong>
+                        <span className="muted">
+                          {[r.primary_language, `${r.beginner_issues} beginner ${r.beginner_issues === 1 ? 'issue' : 'issues'}`,
+                            `uses ${r.shared_packages} of your team's packages`].filter(Boolean).join(' · ')}
+                        </span>
+                      </div>
+                      {current
+                        ? <span className="role">Current</span>
+                        : <button className="btn secondary small" onClick={() => pick(r.full_name)} disabled={state.busy}>Pick</button>}
+                    </li>
+                  )
+                })}
+              </ul>
+            </div>
+          )}
+          <form className="inline-form" onSubmit={(e) => { e.preventDefault(); if (query.trim()) pick(query.trim()) }}>
+            <label className="sr-only" htmlFor="target">Any tracked project (owner/name)</label>
+            <input className="input" id="target" list="repo-options" value={query} onChange={onSearch}
+              placeholder="Or search every tracked project" autoComplete="off" autoCapitalize="none" spellCheck={false} />
+            <datalist id="repo-options">
+              {options.map((o) => <option key={o.full_name} value={o.full_name}>{o.primary_language}</option>)}
+            </datalist>
+            <button className="btn secondary" type="submit" disabled={state.busy}>Pick</button>
+          </form>
+        </>
+      )}
+      {pending && (
+        <Confirm message={`Switching to ${pending} clears the current ${assigned} assignments.`} action="Switch project"
+          busy={state.busy} onConfirm={() => save(pending)} onCancel={() => setPending(null)} />
+      )}
+      {state.error && <p className="error-text" role="alert">{state.error}</p>}
+    </Step>
+  )
+}
+
+function Split({ team, me, isOwner, assignments, onSaved }) {
+  const [confirming, setConfirming] = useState(false)
+  const [perMember, setPerMember] = useState('3')
+  const [state, setState] = useState({ busy: false, error: null })
+  const split = async () => {
+    setState({ busy: true, error: null })
+    try {
+      assignments.setData(await api(`/teams/${team.team_id}/split`, { method: 'POST', body: { per_member: Number(perMember) } }))
+      setState({ busy: false, error: null })
+      setConfirming(false)
+    } catch (err) {
+      setState({ busy: false, error: err.message })
+    }
+  }
+  const save = async (a) => {
+    try {
+      await api('/saved', { method: 'POST', body: { issue_id: a.issue_id } })
+    } catch (err) {
+      if (err.status !== 409) return setState({ busy: false, error: err.message })
+    }
+    assignments.setData(assignments.data.map((x) => (x.issue_id === a.issue_id ? { ...x, saved: true } : x)))
+    onSaved()
+  }
+  const byMember = new Map()
+  for (const a of assignments.data ?? []) {
+    byMember.set(a.github_username, [...(byMember.get(a.github_username) ?? []), a])
+  }
+  const count = assignments.data?.length ?? 0
+
+  return (
+    <Step n={3} done={count > 0} title="Split the issues" id="split-h">
+      {!team.target_repo ? (
+        <p>Pick a project first, then split its open issues across the team.</p>
+      ) : (
+        <>
+          <p>Each member gets an equal share of {team.target_repo}'s open issues. Members who know less of its stack get the beginner issues first.</p>
+          {isOwner && (
+            <form className="inline-form" onSubmit={(e) => { e.preventDefault(); count ? setConfirming(true) : split() }}>
+              <label className="sr-only" htmlFor="per-member">Issues per member</label>
+              <select className="select" id="per-member" value={perMember} onChange={(e) => setPerMember(e.target.value)}>
+                {[1, 2, 3, 4, 5].map((n) => <option key={n} value={n}>{n} per member</option>)}
+              </select>
+              <button className="btn" type="submit" disabled={state.busy || confirming}>{count ? 'Split again' : 'Split issues'}</button>
+            </form>
+          )}
+          {confirming && (
+            <Confirm message={`This replaces the current ${count} assignments.`} action="Replace split"
+              busy={state.busy} onConfirm={split} onCancel={() => setConfirming(false)} />
+          )}
+          {state.error && <p className="error-text" role="alert">{state.error}</p>}
+          {assignments.loading ? (
+            <Skeletons count={1} />
+          ) : assignments.error ? (
+            <ErrorState error={assignments.error} onRetry={assignments.reload} />
+          ) : byMember.size === 0 ? (
+            <p className="hint">{isOwner ? 'Nothing assigned yet.' : 'Nothing assigned yet. The team owner can split the issues.'}</p>
+          ) : (
+            <div className="split">
+              {[...byMember].map(([username, items]) => (
+                <div key={username}>
+                  <h3>@{username} <span className="muted">· {items.length}</span></h3>
+                  <ul className="list">
+                    {items.map((a) => (
+                      <li key={a.issue_id} className="card">
+                        <Link className="card-title" to={`/issues/${a.issue_id}`}>{a.title} <span className="num">#{a.number}</span></Link>
+                        <Labels labels={a.labels} />
+                        {a.user_id === me && (
+                          a.saved
+                            ? <span className="saved-note"><CheckIcon size={14} />On your list</span>
+                            : <button className="btn secondary small" onClick={() => save(a)}>Save to my list</button>
+                        )}
+                      </li>
+                    ))}
+                  </ul>
+                </div>
+              ))}
+            </div>
+          )}
+        </>
+      )}
+    </Step>
+  )
+}
+
+function Progress({ teamId, version }) {
+  const saved = useLoad(() => api(`/teams/${teamId}/saved`), [teamId, version])
   const [tab, setTab] = useState('interested')
-  if (saved.loading) return <Skeletons count={1} />
+  if (saved.loading && !saved.data) return <Skeletons count={1} />
   if (saved.error) return <ErrorState error={saved.error} onRetry={saved.reload} />
   // The query returns only statuses someone has used; fill in the rest as empty columns.
   const byStatus = Object.fromEntries(saved.data.map((g) => [g.status, g.issues]))
@@ -73,7 +285,7 @@ function Progress({ teamId }) {
     <section aria-labelledby="progress-h" style={{ display: 'grid', gap: 12 }}>
       <h2 id="progress-h" style={{ fontSize: 16 }}>Team progress</h2>
       {saved.data.length === 0 && (
-        <p className="muted" style={{ fontSize: 14 }}>Nobody on the team has saved an issue yet. Issues members save show up here.</p>
+        <p className="muted" style={{ fontSize: 14 }}>Nobody on the team has saved an issue yet. Issues members save, including assigned ones, show up here.</p>
       )}
       <div className="tabs" role="tablist" aria-label="Status">
         {STATUSES.map(([value, label]) => (
@@ -105,101 +317,6 @@ function Progress({ teamId }) {
           )
         })}
       </div>
-    </section>
-  )
-}
-
-function Target({ team, isOwner, onChanged }) {
-  const [state, setState] = useState({ busy: false, error: null })
-  const onSubmit = async (e) => {
-    e.preventDefault()
-    setState({ busy: true, error: null })
-    try {
-      const fullName = new FormData(e.currentTarget).get('full_name').trim()
-      await api(`/teams/${team.team_id}/target`, { method: 'PUT', body: { full_name: fullName || null } })
-      setState({ busy: false, error: null })
-      onChanged()
-    } catch (err) {
-      setState({ busy: false, error: err.message })
-    }
-  }
-  return (
-    <section className="section" aria-labelledby="target-h">
-      <h2 id="target-h">Target project</h2>
-      <p>
-        {team.target_repo
-          ? <>The team is contributing to <Link to={`/search?q=${encodeURIComponent(team.target_repo)}`}><strong>{team.target_repo}</strong></Link>.</>
-          : 'No project picked yet. Pick one to split its open issues across the team.'}
-      </p>
-      {isOwner && (
-        <form className="inline-form" onSubmit={onSubmit}>
-          <label className="sr-only" htmlFor="target">Repo (owner/name)</label>
-          <input className="input" id="target" name="full_name" key={team.target_repo} defaultValue={team.target_repo ?? ''}
-            placeholder="owner/name, e.g. pallets/flask" autoComplete="off" autoCapitalize="none" spellCheck={false} />
-          <button className="btn secondary" type="submit" disabled={state.busy}>Save</button>
-        </form>
-      )}
-      {state.error && <p className="error-text" role="alert">{state.error}</p>}
-    </section>
-  )
-}
-
-function Split({ team, isOwner }) {
-  const assignments = useLoad(() => api(`/teams/${team.team_id}/assignments`), [team.team_id, team.target_repo])
-  const [state, setState] = useState({ busy: false, error: null })
-  const onSubmit = async (e) => {
-    e.preventDefault()
-    setState({ busy: true, error: null })
-    try {
-      const perMember = Number(new FormData(e.currentTarget).get('per_member'))
-      assignments.setData(await api(`/teams/${team.team_id}/split`, { method: 'POST', body: { per_member: perMember } }))
-      setState({ busy: false, error: null })
-    } catch (err) {
-      setState({ busy: false, error: err.message })
-    }
-  }
-  const byMember = new Map()
-  for (const a of assignments.data ?? []) {
-    byMember.set(a.github_username, [...(byMember.get(a.github_username) ?? []), a])
-  }
-
-  return (
-    <section className="section" aria-labelledby="split-h">
-      <h2 id="split-h">Issue split</h2>
-      <p>Each member gets an equal share of {team.target_repo}'s open issues. Members who know less of its stack get the beginner issues first.</p>
-      {isOwner && (
-        <form className="inline-form" onSubmit={onSubmit}>
-          <label className="sr-only" htmlFor="per-member">Issues per member</label>
-          <select className="select" id="per-member" name="per_member" defaultValue="3">
-            {[1, 2, 3, 4, 5].map((n) => <option key={n} value={n}>{n} per member</option>)}
-          </select>
-          <button className="btn" type="submit" disabled={state.busy}>{byMember.size ? 'Split again' : 'Split issues'}</button>
-        </form>
-      )}
-      {state.error && <p className="error-text" role="alert">{state.error}</p>}
-      {assignments.loading ? (
-        <Skeletons count={1} />
-      ) : assignments.error ? (
-        <ErrorState error={assignments.error} onRetry={assignments.reload} />
-      ) : byMember.size === 0 ? (
-        <p>{isOwner ? 'Nothing assigned yet.' : 'Nothing assigned yet. The team owner can split the issues.'}</p>
-      ) : (
-        <div className="split">
-          {[...byMember].map(([username, items]) => (
-            <div key={username}>
-              <h3>@{username} <span className="muted">· {items.length}</span></h3>
-              <ul className="list">
-                {items.map((a) => (
-                  <li key={a.issue_id} className="card">
-                    <Link className="card-title" to={`/issues/${a.issue_id}`}>{a.title} <span className="num">#{a.number}</span></Link>
-                    <Labels labels={a.labels} />
-                  </li>
-                ))}
-              </ul>
-            </div>
-          ))}
-        </div>
-      )}
     </section>
   )
 }
@@ -251,8 +368,10 @@ export default function Team() {
   const navigate = useNavigate()
   const { user } = useAuth()
   const team = useLoad(() => api(`/teams/${teamId}`), [teamId])
+  const assignments = useLoad(() => api(`/teams/${teamId}/assignments`), [teamId, team.data?.target_repo])
+  const [boardVersion, setBoardVersion] = useState(0)
 
-  if (team.loading) return <Skeletons count={2} />
+  if (team.loading && !team.data) return <Skeletons count={2} />
   if (team.error) return <ErrorState error={team.error} onRetry={team.reload} />
   const t = team.data
   const isOwner = t.members.some((m) => m.user_id === user.user_id && m.role === 'owner')
@@ -265,9 +384,9 @@ export default function Team() {
       </div>
       <div className="teams">
         <Members team={t} me={user.user_id} isOwner={isOwner} onChanged={team.reload} onLeft={() => navigate('/teams')} />
-        <Target team={t} isOwner={isOwner} onChanged={team.reload} />
-        {t.target_repo && <Split team={t} isOwner={isOwner} />}
-        <Progress teamId={t.team_id} />
+        <Target team={t} isOwner={isOwner} assigned={assignments.data?.length ?? 0} onChanged={team.reload} />
+        <Split team={t} me={user.user_id} isOwner={isOwner} assignments={assignments} onSaved={() => setBoardVersion((v) => v + 1)} />
+        <Progress teamId={t.team_id} version={boardVersion} />
         {isOwner && <DeleteTeam team={t} onDeleted={() => navigate('/teams')} />}
       </div>
     </>
