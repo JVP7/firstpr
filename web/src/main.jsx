@@ -40,7 +40,7 @@ function Footer() {
           <a href={REPO} target="_blank" rel="noreferrer">Source code</a>
           <a href={`${REPO}/issues/new`} target="_blank" rel="noreferrer">Report a problem</a>
         </nav>
-        <p className="footer-note">Starpull · open issues in projects that use your packages · formerly FirstPR</p>
+        <p className="footer-note">Starpull · open issues in projects that use your packages</p>
       </div>
     </footer>
   )
