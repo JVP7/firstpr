@@ -15,7 +15,7 @@ export default function Privacy() {
           <li><strong>Your email</strong>, as a second way to log in.</li>
           <li><strong>A one-way hash of your password</strong> (bcrypt). Nobody, including us, can read the password back.</li>
           <li><strong>Your public repos and the packages they use</strong>, plus any packages you add yourself. This is how we find matching issues.</li>
-          <li><strong>The issues you save</strong> and their status, and any teams you join. Your teammates see your GitHub username and the issues you've saved.</li>
+          <li><strong>The issues you save</strong> and their status, and any teams you join. You only join a team by accepting an invite; from then on your teammates see your GitHub username and the issues you've saved. Team owners can find your username by typing its first letters when inviting.</li>
           <li><strong>Your IP address, briefly.</strong> Login and signup attempts record it to stop password guessing. Those records are deleted after an hour.</li>
         </ul>
       </section>

@@ -2,7 +2,7 @@ import psycopg
 from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Query, Request, Response
 
 from api.auth import current_user, end_all_sessions, end_session, hash_password, require_password, set_session
-from api.db import get_conn, run_file
+from api.db import get_conn, like_prefix, run_file
 from api.github_import import import_user_repos, load_matching_repos
 from api.models import DeleteAccountIn, EmailIn, PasswordChangeIn, SkillIn
 from api.passwords import new_password_problem
@@ -80,12 +80,22 @@ def resync_repos(request: Request, background: BackgroundTasks, user=Depends(cur
 @router.get("/packages")
 def search_packages(q: str = Query(min_length=1, max_length=100), limit: int = Query(20, ge=1, le=50),
                     conn=Depends(get_conn)):
-    pattern = q.replace("\\", "\\\\").replace("%", r"\%").replace("_", r"\_") + "%"
+    pattern = like_prefix(q)
     # Go modules are full paths (github.com/spf13/cobra) and Maven names are group:artifact, so also
     # match after a slash or colon.
     return conn.execute(
         "SELECT package_id, name, ecosystem FROM packages WHERE name ILIKE %s OR name ILIKE %s OR name ILIKE %s "
         "ORDER BY length(name), name LIMIT %s", (pattern, "%/" + pattern, "%:" + pattern, limit)).fetchall()
+
+
+@router.get("/repos")
+def search_repos(q: str = Query(min_length=2, max_length=100), conn=Depends(get_conn)):
+    pattern = like_prefix(q)
+    # Tracked repos only (synced at least once); match the owner or the repo name.
+    return conn.execute(
+        "SELECT full_name, primary_language, stars FROM repos WHERE last_synced_at IS NOT NULL "
+        "AND (full_name ILIKE %s OR full_name ILIKE %s) ORDER BY stars DESC NULLS LAST LIMIT 8",
+        (pattern, "%/" + pattern)).fetchall()
 
 
 @router.post("/me/skills", status_code=201)

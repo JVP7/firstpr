@@ -171,10 +171,25 @@ button, input, select { font: inherit; color: inherit; }
 .members { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
 .members li { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; font-size: 14px; min-height: 30px; }
 .members .btn { margin-left: auto; }
+.step-title { display: flex; align-items: center; gap: 8px; }
+.step { display: inline-grid; place-items: center; width: 20px; height: 20px; border-radius: 50%; border: 1px solid var(--hairline); font-size: 12px; color: var(--muted); }
+.step.done { border-color: var(--match); background: var(--match); color: var(--on-primary); }
+.hint { color: var(--muted); font-size: 13px; }
+.sub-h { font-size: 13px; font-weight: 600; color: var(--muted); margin-bottom: 6px; }
+.picks { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; }
+.picks li { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 8px 10px; border: 1px solid var(--hairline); border-radius: var(--r-md); font-size: 14px; }
+.picks li div { display: grid; gap: 2px; min-width: 0; }
+.picks li strong { overflow-wrap: anywhere; }
+.picks .muted { font-size: 12px; }
+.role.pending { border-color: var(--hairline); color: var(--muted); }
+.confirm { border: 1px solid var(--error); border-radius: var(--r-md); padding: 12px; display: grid; gap: 10px; font-size: 14px; }
+.saved-note { display: inline-flex; align-items: center; gap: 4px; font-size: 13px; color: var(--match); }
+.invite-actions { margin-left: auto; display: flex; gap: 6px; }
 .split { display: grid; gap: 16px; }
 .split h3 { font-size: 14px; font-weight: 600; margin-bottom: 8px; }
 .split .card { padding: 12px; gap: 8px; }
 .split .card-title { font-size: 14px; }
+.split .card .btn, .split .saved-note { justify-self: start; }
 
 /* Saved board */
 .board { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; align-items: start; }

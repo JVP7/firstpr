@@ -1,7 +1,7 @@
 -- Example: team_id=1, per_member=3 (the team needs a target repo; clear old assignments first).
 -- Expected: Up to per_member open, unassigned issues of the target repo assigned to each member.
 -- Every issue in one repo shares the same packages, so the split works on people, not issues:
--- members are ordered by how much of the repo's stack they know (Jaccard of packages), least first,
+-- accepted members (not pending invites) are ordered by how much of the repo's stack they know (Jaccard of packages), least first,
 -- and issues by beginner label first, then newest. NTILE cuts the issue list into one equal,
 -- contiguous chunk per member, so the least familiar members get the beginner issues.
 WITH team AS (
@@ -28,7 +28,7 @@ members AS (
     FROM team_members tm
     LEFT JOIN member_pkgs mp ON mp.user_id = tm.user_id
     LEFT JOIN repo_pkgs rp ON rp.package_id = mp.package_id
-    WHERE tm.team_id = :team_id
+    WHERE tm.team_id = :team_id AND tm.accepted_at IS NOT NULL
     GROUP BY tm.user_id
 ),
 ranked_issues AS (

@@ -62,3 +62,8 @@ def get_conn():
     """FastAPI dependency: one pooled connection per request, committed on success."""
     with pool.connection() as conn:
         yield conn
+
+
+def like_prefix(text):
+    """An ILIKE pattern matching values that start with text, with its own % and _ taken literally."""
+    return text.replace("\\", "\\\\").replace("%", r"\%").replace("_", r"\_") + "%"
