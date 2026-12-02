@@ -1,6 +1,6 @@
 import { StrictMode } from 'react'
 import { createRoot } from 'react-dom/client'
-import { BrowserRouter, Navigate, NavLink, Link, Outlet, Route, Routes } from 'react-router-dom'
+import { BrowserRouter, Navigate, NavLink, Link, Outlet, Route, Routes, useLocation } from 'react-router-dom'
 import { GitPullRequestIcon } from '@primer/octicons-react'
 import { AuthProvider, useAuth } from './auth'
 import Stars from './Stars'
@@ -98,10 +98,15 @@ function OpenPage({ children }) {
   )
 }
 
+// The Programs page has its own floating flowers, so the meteor shower stays off there.
+function Sky() {
+  return useLocation().pathname === '/programs' ? null : <Stars />
+}
+
 createRoot(document.getElementById('root')).render(
   <StrictMode>
-    <Stars />
     <BrowserRouter>
+      <Sky />
       <AuthProvider>
         <Routes>
           <Route path="/login" element={<PublicOnly><AuthPage mode="login" /></PublicOnly>} />
